@@ -545,6 +545,7 @@ table.calc td:first-child{font-weight:600}
         <div style="font-size:13.5px; color:var(--ink2); margin-bottom:12px" id="add-preview"></div>
         <button type="button" class="addbtn" id="add-confirm" style="width:100%; min-height:48px" data-i18n="reg_add_btn">Añadir al día</button>
         <button type="button" class="edbtn" id="add-cancel" style="display:none; width:100%; margin-top:8px" data-i18n="reg_cancel">Cancelar</button>
+        <div id="add-msg"></div>
       </div>
     </div>
     <div class="card">
@@ -754,7 +755,7 @@ es:{
  m_carbs:"Carbohidratos",
  m_carbs_d_lose:"El resto de tus calorías, con tope de 2.0 g por kilo. En tu plan van 0% en el desayuno, 40% en el almuerzo y 60% en la cena.",
  m_carbs_d_other:"El resto de tus calorías, una vez cubiertas la proteína y la grasa.",
- m_fat:"Grasa", m_fat_d:"0.8 g por kilo de tu peso: la grasa que tu cuerpo necesita cada día.",
+ m_fat:"Grasa", m_fat_s:"G", m_fat_d:"0.8 g por kilo de tu peso: la grasa que tu cuerpo necesita cada día.",
  plan_kicker:"Un día, armado para ti", plan_h:"Tu plan de hoy",
  plan_lede:"Cuatro comidas con alimentos de verdad y los gramos exactos según tus números. Cada comida tiene 3 variantes: rota hasta encontrar la tuya.",
  plan_variant:"Otra variante",
@@ -885,7 +886,7 @@ en:{
  m_carbs:"Carbs",
  m_carbs_d_lose:"The rest of your calories, capped at 2.0 g per kilo. In your plan they go 0% at breakfast, 40% at lunch and 60% at dinner.",
  m_carbs_d_other:"The rest of your calories, once protein and fat are covered.",
- m_fat:"Fat", m_fat_d:"0.8 g per kilo of your weight: the fat your body needs each day.",
+ m_fat:"Fat", m_fat_s:"F", m_fat_d:"0.8 g per kilo of your weight: the fat your body needs each day.",
  plan_kicker:"One day, built for you", plan_h:"Your plan for today",
  plan_lede:"Four meals with real food and the exact grams for your numbers. Each meal has 3 variants: rotate until you find yours.",
  plan_variant:"Another variant",
@@ -1066,8 +1067,10 @@ function compute(p, weightOverride, adjOverride){
  var protein = 2.0*w, fat = 0.8*w;
  var rest = target - protein*4 - fat*9;
  var carbs = rest/4;
- if (p.goal==="lose") carbs = Math.min(carbs, 2.0*w);
+ var capped = false;
+ if (p.goal==="lose" && carbs > 2.0*w){ carbs = 2.0*w; capped = true; }
  carbs = Math.max(0, carbs);
+ if (capped) target = protein*4 + carbs*4 + fat*9;
  return { weight:w, bmr:bmr, maint:maint, adj:adj, target:target, protein:protein, fat:fat, carbs:carbs };
 }
 function mealTargets(nums){
@@ -1229,7 +1232,7 @@ function renderPlan(){
        ? '<div class="fgrams">'+unit.num+' <small>'+unit.word+' · '+fmt(it.grams)+' g</small></div>'
        : '<div class="fgrams">'+fmt(it.grams)+' <small>g</small></div>';
      return '<div class="foodrow"><div><span class="fname">'+fname(it.food)+'</span>'+
-       '<span class="fmac">'+fmt(mm.kcal)+' kcal · P '+fmt(mm.p)+' g · C '+fmt(mm.c)+' g · G '+fmt(mm.f)+' g</span>'+prep+'</div>'+
+       '<span class="fmac">'+fmt(mm.kcal)+' kcal · P '+fmt(mm.p)+' g · C '+fmt(mm.c)+' g · '+t("m_fat_s")+' '+fmt(mm.f)+' g</span>'+prep+'</div>'+
        gramsHtml+'</div>';
    }).join("");
    return '<div class="card"><div class="mealhead"><div><h3>'+t("meal_"+m.id)+'</h3>'+
@@ -1281,6 +1284,10 @@ function showCopyMsg(txt){
  var m = $("copy-msg"); if (!m) return;
  m.innerHTML = txt ? '<div class="scanmsg">'+txt+'</div>' : "";
 }
+function showAddMsg(txt){
+ var m = $("add-msg"); if (!m) return;
+ m.innerHTML = txt ? '<div class="scanmsg">'+txt+'</div>' : "";
+}
 function renderTracker(){
  var n = compute(state.profile);
  var entries = dayEntries();
@@ -1307,7 +1314,7 @@ function renderTracker(){
    entries.forEach(function(e, gi){ if ((e.meal || "desayuno") === meal.id) mEntries.push({ e:e, gi:gi }); });
    var sub = entryTotals(mEntries.map(function(x){ return x.e; }));
    var head = '<div class="mealblock"><div class="mealblock-head"><b>'+t("meal_"+meal.id)+'</b>'+
-     '<span>'+fmt(sub.kcal)+' kcal · P '+fmt(sub.p)+' '+t("reg_of")+' '+fmt(mt.protein)+' g · C '+fmt(sub.c)+' '+t("reg_of")+' '+fmt(mt.carbs)+' g · G '+fmt(sub.f)+' '+t("reg_of")+' '+fmt(mt.fat)+' g</span></div>';
+     '<span>'+fmt(sub.kcal)+' kcal · P '+fmt(sub.p)+' '+t("reg_of")+' '+fmt(mt.protein)+' g · C '+fmt(sub.c)+' '+t("reg_of")+' '+fmt(mt.carbs)+' g · '+t("m_fat_s")+' '+fmt(sub.f)+' '+t("reg_of")+' '+fmt(mt.fat)+' g</span></div>';
    if (!mEntries.length) return head + '<p class="empty" style="margin:2px 0 6px">'+t("reg_empty_meal")+'</p></div>';
    var rowsHtml = mEntries.map(function(x){
      var e = x.e, f = FOOD[e.foodId], m = macrosOf(f, e.grams);
@@ -1315,7 +1322,7 @@ function renderTracker(){
      var hfWord = (Math.abs(hf-1) < 0.05) ? t("reg_handfuls_one") : t("reg_handfuls").toLowerCase();
      var unit = unitText(f, e.grams);
      var amount = unit ? unit+' · '+fmt(e.grams)+' g' : fmt(e.grams)+' g'+(hf >= 0.5 ? ' · ≈ '+fmt1(hf)+' '+hfWord : '');
-     return '<div class="entryrow"><div><b>'+fname(f)+'</b><div style="font-size:12.5px; color:var(--ink2)">'+amount+' · '+fmt(m.kcal)+' kcal · P '+fmt(m.p)+' · C '+fmt(m.c)+' · G '+fmt(m.f)+'</div></div>'+
+     return '<div class="entryrow"><div><b>'+fname(f)+'</b><div style="font-size:12.5px; color:var(--ink2)">'+amount+' · '+fmt(m.kcal)+' kcal · P '+fmt(m.p)+' · C '+fmt(m.c)+' · '+t("m_fat_s")+' '+fmt(m.f)+'</div></div>'+
        '<span class="entrybtns"><button type="button" class="edbtn" data-edit="'+x.gi+'">'+t("reg_edit")+'</button>'+
        '<button type="button" class="delbtn" data-del="'+x.gi+'">'+t("reg_remove")+'</button></span></div>';
    }).join("");
@@ -1335,7 +1342,7 @@ function foodPickHtml(f, scanned){
    src = ' · '+t("scan_recent")+' · '+(prod && prod.source==="off" ? "Open Food Facts" : t("scan_source_manual"));
  }
  return '<div class="foodpick"><div><span class="fp-name">'+fname(f)+'</span>'+
-   '<div class="fp-mac">'+fmt(f.kcal)+' kcal · P '+fmt1(f.p)+' · C '+fmt1(f.c)+' · G '+fmt1(f.f)+' — '+t("per100")+src+'</div></div>'+
+   '<div class="fp-mac">'+fmt(f.kcal)+' kcal · P '+fmt1(f.p)+' · C '+fmt1(f.c)+' · '+t("m_fat_s")+' '+fmt1(f.f)+' — '+t("per100")+src+'</div></div>'+
    '<button type="button" class="addbtn" data-pick="'+f.id+'">'+t("reg_add")+'</button></div>';
 }
 function renderFoodList(){
@@ -1583,6 +1590,7 @@ $("food-list").addEventListener("click", function(e){
  state.selFood = b.getAttribute("data-pick");
  $("add-food-name").textContent = fname(FOOD[state.selFood]);
  $("add-panel").style.display = "block";
+ showAddMsg("");
  if (state.selUnit==="handful"){ $("add-qty").value = 1; } else { $("add-qty").value = 100; }
  updateAddPreview();
  $("add-panel").scrollIntoView({ behavior:"smooth", block:"nearest" });
@@ -1599,6 +1607,7 @@ $("add-confirm").addEventListener("click", function(){
  setDayEntries(list);
  state.editIdx = null;
  save(); renderTracker();
+ showAddMsg(t("scan_added"));
 });
 $("add-cancel").addEventListener("click", function(){ state.editIdx = null; renderTracker(); });
 $("meal-chips").addEventListener("click", function(e){
@@ -1766,7 +1775,7 @@ function showScanProduct(prod, origin){
  state.scanUnit = prod.serving ? "serving" : "gram";
  state.scanMeal = defaultMeal();
  $("scan-prod-name").textContent = prod.name;
- $("scan-prod-mac").textContent = fmt(prod.kcal)+" kcal · P "+fmt1(prod.p)+" · C "+fmt1(prod.c)+" · G "+fmt1(prod.f)+" — "+t("per100")+(prod.serving ? " · "+t("scan_serving_btn").replace("%G", fmt(prod.serving)) : "");
+ $("scan-prod-mac").textContent = fmt(prod.kcal)+" kcal · P "+fmt1(prod.p)+" · C "+fmt1(prod.c)+" · "+t("m_fat_s")+" "+fmt1(prod.f)+" — "+t("per100")+(prod.serving ? " · "+t("scan_serving_btn").replace("%G", fmt(prod.serving)) : "");
  $("scan-prod-src").textContent = origin === "cache" ? t("scan_from_cache")+" · "+(prod.source === "off" ? t("scan_source_off") : t("scan_source_manual")) : (prod.source === "off" ? t("scan_source_off") : t("scan_source_manual"));
  var sb = $("scan-unit-s");
  sb.style.display = prod.serving ? "block" : "none";
